@@ -150,10 +150,18 @@ let sam,proc;onmessage=async({data:{url,x,y}})=>{try{const ID='Xenova/slimsam-77
  const m=await proc.post_process_masks(out.pred_masks,inp.original_sizes,inp.reshaped_input_sizes),s=out.iou_scores.data,b=s.indexOf(Math.max(...s)),n=720*720;
  postMessage({d:new Uint8Array(m[0].data.slice(b*n,b*n+n))})}catch(e){postMessage({err:e.message})}}`;
 const ask=msg=>new Promise((ok,no)=>{worker||=new Worker(URL.createObjectURL(new Blob([code],{type:'text/javascript'})),{type:'module'});
- worker.onmessage=e=>e.data.err?no(Error(e.data.err)):ok(e.data.d);worker.onerror=()=>{worker.terminate();worker=null;no(Error('AI berhenti'))};worker.postMessage(msg)});
-let busy=false;
+ worker.onmessage=e=>e.data.err?no(Error(e.data.err)):ok(e.data.d);worker.onerror=e=>{worker.terminate();worker=null;const x=Error(e.message||'pekerja AI tidak bisa mulai');x.dead=true;no(x)};worker.postMessage(msg)});
+let busy=false,T,sm,pr;
+// cadangan kalau pekerja belakang layar gagal: jalankan AI di halaman
+async function direct({url,x,y}){const ID='Xenova/slimsam-77-uniform';
+ T||=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.1');
+ pr||=await T.AutoProcessor.from_pretrained(ID);sm||=await T.SamModel.from_pretrained(ID,{dtype:'q8'});
+ const inp=await pr(await T.RawImage.read(url),{input_points:[[[x,y]]]}),out=await sm(inp);
+ const m=await pr.post_process_masks(out.pred_masks,inp.original_sizes,inp.reshaped_input_sizes),s=out.iou_scores.data,b=s.indexOf(Math.max(...s)),n=N*N;
+ return new Uint8Array(m[0].data.slice(b*n,b*n+n))}
 async function cut(i,x,y){if(busy)throw Error('AI masih bekerja');busy=true;say('AI memotong... (pertama kali unduh model)');
- let d;try{d=await ask({url:img.toDataURL(),x,y})}finally{busy=false}
+ let d;const msg={url:img.toDataURL(),x,y};
+ try{d=await ask(msg)}catch(e){say('Coba cara cadangan... layar bisa diam sebentar');await new Promise(r=>setTimeout(r,100));d=await direct(msg)}finally{busy=false}
  const m=canvas(),q=m.getContext('2d'),px=q.createImageData(N,N);
  let x0=N,y0=N,x1=0,y1=0;
  for(let j=0;j<N*N;j++)if(d[j]){px.data[j*4+3]=255;const u=j%N,v=j/N|0;x0=Math.min(x0,u);x1=Math.max(x1,u);y0=Math.min(y0,v);y1=Math.max(y1,v)}
