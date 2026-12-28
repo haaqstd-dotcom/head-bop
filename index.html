@@ -6,7 +6,7 @@
 main{max-width:480px;margin:auto;padding:12px;display:grid;gap:12px}canvas{width:100%;border-radius:12px;background:#000;touch-action:manipulation}
 button,.b{font:inherit;padding:12px;border:2px solid var(--a);border-radius:10px;background:none;color:var(--fg);text-align:center}label{display:grid;gap:4px}input[type=range]{accent-color:var(--a)}#top{position:sticky;top:env(safe-area-inset-top,0);z-index:5;background:var(--bg);display:grid;gap:6px;padding:6px 0}
 #top #box{width:min(100%,42vh);aspect-ratio:1;max-height:none!important;margin:auto}#top #box canvas{display:block}
-#tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}#tabs button{padding:8px 2px}#tabs button[aria-pressed=true]{background:var(--a);color:#000}.pane{display:grid;gap:10px}.pane[hidden]{display:none}</style></head><body><main>
+#tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}#tabs button{padding:8px 2px}#tabs button[aria-pressed=true]{background:var(--a);color:#000}.pane{display:grid;gap:10px}.pane[hidden]{display:none}</style></head><body><main>
 <label class="b">1. Pilih gambar<input id="f" type="file" accept="image/*"></label>
 <div>2. Pilih bagian, lalu lingkari dengan jari.</div><select id="n" class="b"></select>
 <canvas id="c" width="720" height="720" style="touch-action:none"></canvas>
@@ -142,16 +142,21 @@ $('d').onclick=()=>App.save();
 }</script>
 <script type="module">
 const say=t=>$('m').textContent=t, ID='Xenova/slimsam-77-uniform';
-let sam,proc,T,on=false;
-async function load(){if(sam)return;say('Mengunduh AI, sekali saja...');
- T=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.1');
- proc=await T.AutoProcessor.from_pretrained(ID);sam=await T.SamModel.from_pretrained(ID,{dtype:'q8'})}
-async function cut(i,x,y){await load();say('AI memotong...');
- const image=await T.RawImage.read(img.toDataURL()),inp=await proc(image,{input_points:[[[x,y]]]}),out=await sam(inp);
- const masks=await proc.post_process_masks(out.pred_masks,inp.original_sizes,inp.reshaped_input_sizes);
- const s=out.iou_scores.data,best=s.indexOf(Math.max(...s)),d=masks[0].data,m=canvas(),q=m.getContext('2d'),px=q.createImageData(N,N);
+let on=false,worker;
+const code=`import{SamModel,AutoProcessor,RawImage}from'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.1';
+let sam,proc;onmessage=async({data:{url,x,y}})=>{try{const ID='Xenova/slimsam-77-uniform';
+ if(!sam){proc=await AutoProcessor.from_pretrained(ID);sam=await SamModel.from_pretrained(ID,{dtype:'q8'})}
+ const inp=await proc(await RawImage.read(url),{input_points:[[[x,y]]]}),out=await sam(inp);
+ const m=await proc.post_process_masks(out.pred_masks,inp.original_sizes,inp.reshaped_input_sizes),s=out.iou_scores.data,b=s.indexOf(Math.max(...s)),n=720*720;
+ postMessage({d:new Uint8Array(m[0].data.slice(b*n,b*n+n))})}catch(e){postMessage({err:e.message})}}`;
+const ask=msg=>new Promise((ok,no)=>{worker||=new Worker(URL.createObjectURL(new Blob([code],{type:'text/javascript'})),{type:'module'});
+ worker.onmessage=e=>e.data.err?no(Error(e.data.err)):ok(e.data.d);worker.onerror=()=>{worker.terminate();worker=null;no(Error('AI berhenti'))};worker.postMessage(msg)});
+let busy=false;
+async function cut(i,x,y){if(busy)throw Error('AI masih bekerja');busy=true;say('AI memotong... (pertama kali unduh model)');
+ let d;try{d=await ask({url:img.toDataURL(),x,y})}finally{busy=false}
+ const m=canvas(),q=m.getContext('2d'),px=q.createImageData(N,N);
  let x0=N,y0=N,x1=0,y1=0;
- for(let j=0;j<N*N;j++)if(d[best*N*N+j]){px.data[j*4+3]=255;const u=j%N,v=j/N|0;x0=Math.min(x0,u);x1=Math.max(x1,u);y0=Math.min(y0,v);y1=Math.max(y1,v)}
+ for(let j=0;j<N*N;j++)if(d[j]){px.data[j*4+3]=255;const u=j%N,v=j/N|0;x0=Math.min(x0,u);x1=Math.max(x1,u);y0=Math.min(y0,v);y1=Math.max(y1,v)}
  if(x1<=x0)return;q.putImageData(px,0,0);const p=P[i];p.aim=m;p.cut=[];p.o=null;p.pts=[[x0,y0],[x1,y0],[x1,y1],[x0,y1]];p.pv=[(x0+x1)/2,y1];build()}
 const button=t=>{const b=document.createElement('button');b.textContent=t;$('au').before(b);return b};
 const tap=button('AI ketuk bagian: mati'),auto=button('AI deteksi badan otomatis');
@@ -167,4 +172,34 @@ auto.onclick=async()=>{if(!img)return say('Pilih gambar dulu.');auto.disabled=tr
   const pts=[mid(11,12,23,24),mid(0),mid(15),mid(16),mid(27),mid(28)];
   for(let i=0;i<pts.length;i++){const[x,y]=pts[i];if(x>0&&x<N&&y>0&&y<N)await cut(i,x,y)}say('Selesai. Cek tiap bagian.')}
  catch(err){say('AI gagal: '+err.message)}finally{auto.disabled=false}};
+</script><script>
+// simpan otomatis supaya kerja tidak hilang saat pindah aplikasi
+let db,last='',ready=false,pid=0;
+const tx=m=>db.transaction('s',m).objectStore('s');
+const pic=u=>new Promise(r=>{const i=new Image();i.onload=()=>{const x=canvas();x.getContext('2d').drawImage(i,0,0);r(x)};i.src=u});
+function keep(){if(!db||!ready||!img||rec)return;try{
+ const s=JSON.stringify({img:img.toDataURL(),coat:coat.toDataURL(),warps,bpm:$('s').value,P:P.map(p=>({v:p.v,pts:p.pts,cut:p.cut,pv:p.pv,o:p.o,keys:p.keys,aim:p.aim&&p.aim.toDataURL()}))});
+ if(s!==last){last=s;pid||=Date.now();const t=document.createElement('canvas');t.width=t.height=120;t.getContext('2d').drawImage(c,0,0,120,120);
+ tx('readwrite').put(s,1);tx('readwrite').put({s,t:t.toDataURL('image/jpeg',.7),at:Date.now()},'h'+pid);tx('readwrite').put(pid,'pid')}}catch(e){}}
+const o=indexedDB.open('headbop',1);o.onupgradeneeded=()=>o.result.createObjectStore('s');
+const req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+async function open_(text){const s=JSON.parse(text);
+ for(let i=0;i<P.length;i++){Object.assign(P[i],{keys:[],o:null},s.P[i]);P[i].aim=s.P[i].aim?await pic(s.P[i].aim):null}
+ img=await pic(s.img);cq.clearRect(0,0,N,N);cq.drawImage(await pic(s.coat),0,0);warps.length=0;warps.push(...s.warps);$('s').value=s.bpm;build();show();list()}
+o.onsuccess=async()=>{db=o.result;try{const s=await req(tx('readonly').get(1));pid=await req(tx('readonly').get('pid'))||0;if(s&&!img)await open_(s)}catch(e){}ready=true};
+$('f').addEventListener('change',()=>{keep();pid=0;last=''});
+const hb=document.createElement('button'),hp=document.createElement('div');hb.textContent='Histori';hp.className='pane';hp.hidden=true;
+tabs.append(hb);$('r').before(hp);
+tabs.addEventListener('click',e=>{if(e.target!==hb){hp.hidden=true;hb.setAttribute('aria-pressed',false)}});
+async function history_(){hp.textContent='';
+ const keys=(await req(tx('readonly').getAllKeys())).filter(k=>String(k).startsWith('h')).sort().reverse();
+ if(!keys.length)hp.textContent='Belum ada histori.';
+ for(const k of keys){const v=await req(tx('readonly').get(k)),row=document.createElement('div'),t=new Image(),a=document.createElement('button'),d=document.createElement('button');
+  row.style.cssText='display:flex;gap:8px;align-items:center';t.src=v.t;t.width=72;a.textContent=new Date(v.at).toLocaleString('id-ID');a.style.flex=1;d.textContent='Hapus';
+  a.onclick=async()=>{keep();ready=false;try{await open_(v.s);pid=+k.slice(1);last='';$('m').textContent='Dibuka.'}finally{ready=true}};
+  d.onclick=()=>{if(d.textContent==='Hapus'){d.textContent='Yakin?';return}tx('readwrite').delete(k);if(pid===+k.slice(1)){pid=0;last='';tx('readwrite').delete(1);ready=false;img=null;g.clearRect(0,0,N,N)
+    ;ready=true}history_()};
+  row.append(t,a,d);hp.append(row)}}
+hb.onclick=()=>{keep();document.querySelectorAll('.pane').forEach(p=>p.hidden=p!==hp);tabs.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b===hb));history_()};
+document.addEventListener('visibilitychange',keep);setInterval(keep,4000);
 </script></body></html>
