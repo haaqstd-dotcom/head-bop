@@ -174,20 +174,20 @@ auto.onclick=async()=>{if(!img)return say('Pilih gambar dulu.');auto.disabled=tr
  catch(err){say('AI gagal: '+err.message)}finally{auto.disabled=false}};
 </script><script>
 // simpan otomatis supaya kerja tidak hilang saat pindah aplikasi
-let db,last='',ready=false,pid=0;
+let db,saved='',ready=false,pid=0;
 const tx=m=>db.transaction('s',m).objectStore('s');
 const pic=u=>new Promise(r=>{const i=new Image();i.onload=()=>{const x=canvas();x.getContext('2d').drawImage(i,0,0);r(x)};i.src=u});
 function keep(){if(!db||!ready||!img||rec)return;try{
  const s=JSON.stringify({img:img.toDataURL(),coat:coat.toDataURL(),warps,bpm:$('s').value,P:P.map(p=>({v:p.v,pts:p.pts,cut:p.cut,pv:p.pv,o:p.o,keys:p.keys,aim:p.aim&&p.aim.toDataURL()}))});
- if(s!==last){last=s;pid||=Date.now();const t=document.createElement('canvas');t.width=t.height=120;t.getContext('2d').drawImage(c,0,0,120,120);
+ if(s!==saved){saved=s;pid||=Date.now();const t=document.createElement('canvas');t.width=t.height=120;t.getContext('2d').drawImage(c,0,0,120,120);
  tx('readwrite').put(s,1);tx('readwrite').put({s,t:t.toDataURL('image/jpeg',.7),at:Date.now()},'h'+pid);tx('readwrite').put(pid,'pid')}}catch(e){}}
 const o=indexedDB.open('headbop',1);o.onupgradeneeded=()=>o.result.createObjectStore('s');
 const req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
 async function open_(text){const s=JSON.parse(text);
  for(let i=0;i<P.length;i++){Object.assign(P[i],{keys:[],o:null},s.P[i]);P[i].aim=s.P[i].aim?await pic(s.P[i].aim):null}
- img=await pic(s.img);cq.clearRect(0,0,N,N);cq.drawImage(await pic(s.coat),0,0);warps.length=0;warps.push(...s.warps);$('s').value=s.bpm;build();show();list()}
+ const im=await pic(s.img),ct=await pic(s.coat);img=im;cq.clearRect(0,0,N,N);cq.drawImage(ct,0,0);warps.length=0;warps.push(...s.warps);$('s').value=s.bpm;build();show();list()}
 o.onsuccess=async()=>{db=o.result;try{const s=await req(tx('readonly').get(1));pid=await req(tx('readonly').get('pid'))||0;if(s&&!img)await open_(s)}catch(e){}ready=true};
-$('f').addEventListener('change',()=>{keep();pid=0;last=''});
+$('f').addEventListener('change',()=>{keep();pid=0;saved=''});
 const hb=document.createElement('button'),hp=document.createElement('div');hb.textContent='Histori';hp.className='pane';hp.hidden=true;
 tabs.append(hb);$('r').before(hp);
 tabs.addEventListener('click',e=>{if(e.target!==hb){hp.hidden=true;hb.setAttribute('aria-pressed',false)}});
@@ -196,8 +196,8 @@ async function history_(){hp.textContent='';
  if(!keys.length)hp.textContent='Belum ada histori.';
  for(const k of keys){const v=await req(tx('readonly').get(k)),row=document.createElement('div'),t=new Image(),a=document.createElement('button'),d=document.createElement('button');
   row.style.cssText='display:flex;gap:8px;align-items:center';t.src=v.t;t.width=72;a.textContent=new Date(v.at).toLocaleString('id-ID');a.style.flex=1;d.textContent='Hapus';
-  a.onclick=async()=>{keep();ready=false;try{await open_(v.s);pid=+k.slice(1);last='';$('m').textContent='Dibuka.'}finally{ready=true}};
-  d.onclick=()=>{if(d.textContent==='Hapus'){d.textContent='Yakin?';return}tx('readwrite').delete(k);if(pid===+k.slice(1)){pid=0;last='';tx('readwrite').delete(1);ready=false;img=null;g.clearRect(0,0,N,N)
+  a.onclick=async()=>{keep();ready=false;try{await open_(v.s);pid=+k.slice(1);saved='';$('m').textContent='Dibuka.'}finally{ready=true}};
+  d.onclick=()=>{if(d.textContent==='Hapus'){d.textContent='Yakin?';return}tx('readwrite').delete(k);if(pid===+k.slice(1)){pid=0;saved='';tx('readwrite').delete(1);ready=false;img=null;g.clearRect(0,0,N,N)
     ;ready=true}history_()};
   row.append(t,a,d);hp.append(row)}}
 hb.onclick=()=>{keep();document.querySelectorAll('.pane').forEach(p=>p.hidden=p!==hp);tabs.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b===hb));history_()};
