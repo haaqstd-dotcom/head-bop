@@ -1,0 +1,170 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Head Bop Maker</title>
+<meta name="claude:search" content="Head Bop Maker turns one picture into a short head-bopping video. Pick an image, circle body parts with a finger, set each part’s movement and pivot, then record and save. Dark simple phone layout.">
+<style>:root{--bg:#f2f5fb;--fg:#101828;--a:#0877c9;color-scheme:light}@media(prefers-color-scheme:dark){:root{--bg:#070b18;--fg:#eaf2ff;--a:#22c3f5;color-scheme:dark}}
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}body{margin:0;background:var(--bg);color:var(--fg);font:16px system-ui,sans-serif}
+main{max-width:480px;margin:auto;padding:12px;display:grid;gap:12px}canvas{width:100%;border-radius:12px;background:#000;touch-action:manipulation}
+button,.b{font:inherit;padding:12px;border:2px solid var(--a);border-radius:10px;background:none;color:var(--fg);text-align:center}label{display:grid;gap:4px}input[type=range]{accent-color:var(--a)}#top{position:sticky;top:env(safe-area-inset-top,0);z-index:5;background:var(--bg);display:grid;gap:6px;padding:6px 0}
+#top #box{width:min(100%,42vh);aspect-ratio:1;max-height:none!important;margin:auto}#top #box canvas{display:block}
+#tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}#tabs button{padding:8px 2px}#tabs button[aria-pressed=true]{background:var(--a);color:#000}.pane{display:grid;gap:10px}.pane[hidden]{display:none}</style></head><body><main>
+<label class="b">1. Pilih gambar<input id="f" type="file" accept="image/*"></label>
+<div>2. Pilih bagian, lalu lingkari dengan jari.</div><select id="n" class="b"></select>
+<canvas id="c" width="720" height="720" style="touch-action:none"></canvas>
+<button id="au">Potong cepat (ketuk): mati</button><label>Lebar potongan<input id="ow" type="range" min="20" max="300" value="100"></label><label>Tinggi potongan<input id="oh" type="range" min="20" max="300" value="100"></label><label>Miring potongan<input id="oa" type="range" min="-90" max="90" value="0"></label><label>Titik sumbu<select id="ax" class="b"><option value="">pilih posisi</option><option value=".5,1">Bawah</option><option value=".5,0">Atas</option><option value="0,.5">Kiri</option><option value="1,.5">Kanan</option><option value=".5,.5">Tengah</option></select></label><label>Arah gerak<select id="dir" class="b"><option value="">pilih arah</option><option value="0,25">Atas bawah</option><option value="25,0">Kiri kanan</option><option value="18,18">Miring \</option><option value="-18,18">Miring /</option><option value="0,0">Putar saja</option></select></label><button id="er">Penghapus: mati</button><button id="zm">Perbesar: 1x</button><button id="pan">Geser layar: mati</button><div id="box" style="overflow:auto;max-height:80vw"></div><button id="pv">Geser titik sumbu</button><button id="del">Hapus potongan ini</button>
+<button id="pt">Cat latar: mati</button><label>Warna cat<input id="col" type="color" value="#2a7bf0"></label><button id="un">Hapus semua cat</button><button id="lq">Liquify: mati</button><label>Ukuran liquify<input id="ls" type="range" min="20" max="150" value="70"></label><button id="lu">Batal liquify terakhir</button>
+<label>Timeline <span id="tl">0.0 dtk</span><input id="tm" type="range" min="0" max="4" step="0.1" value="0"></label><button id="pl">Jeda</button><button id="ka">Tambah keyframe</button><button id="kd">Hapus keyframe bagian ini</button><div id="ks"></div><div id="set"></div>
+<label>Cepat (BPM)<input id="s" type="range" min="40" max="200" value="120"></label>
+<button id="r">3. Rekam video</button><button id="d" hidden>Simpan video</button><div id="m" role="status"></div></main>
+<script>
+const $=i=>document.getElementById(i),c=$('c'),g=c.getContext('2d'),N=720;
+const names=['Badan','Kepala','Tangan kiri','Tangan kanan','Kaki kiri','Kaki kanan','Rambut'];
+const defs=[[0,10,1,0],[-5,25,-9,15],[-9,16,6,30],[9,18,-5,40],[0,0,0,0],[0,0,0,0],[4,8,3,20]];
+const keys=[['Geser samping',-60,60],['Naik turun',-60,60],['Putar',-30,30],['Telat',0,100],['Lentur',-80,80],['Angin',0,40]];
+const P=names.map((n,i)=>({v:[...defs[i]],pts:[],cut:[],pv:null,layer:null}));
+let img=null,bg=null,drawing=null,pick=false,erase=false,zoom=1,rec=null,blob,ext,dl=null;
+const cur=()=>P[+$('n').value];
+const canvas=()=>{const x=document.createElement('canvas');x.width=x.height=N;return x};
+const path=(q,pts)=>{q.beginPath();pts.forEach((p,i)=>i?q.lineTo(...p):q.moveTo(...p));q.closePath()};
+names.forEach((n,i)=>$('n').add(new Option(n,i)));
+function show(){$('set').innerHTML='';keys.forEach(([t,a,b],i)=>{const l=document.createElement('label');l.textContent=t;const r=document.createElement('input');r.type='range';r.min=a;r.max=b;r.value=cur().v[i];r.oninput=()=>cur().v[i]=+r.value;l.append(r);$('set').append(l)})}
+$('n').onchange=()=>{pick=false;show();list()};show();
+$('er').before($('c'));$('box').append($('c'));
+$('er').onclick=()=>{erase=!erase;$('er').textContent='Penghapus: '+(erase?'hidup':'mati')};
+$('pan').onclick=()=>{const on=c.style.touchAction!=='pan-x pan-y';c.style.touchAction=on?'pan-x pan-y':'none';$('pan').textContent='Geser layar: '+(on?'hidup':'mati')};
+$('zm').onclick=()=>{zoom=zoom%3+1;c.style.width=zoom*100+'%';c.style.touchAction='none';$('pan').textContent='Geser layar: mati';$('zm').textContent='Perbesar: '+zoom+'x';$('box').scrollTo(($('box').scrollWidth-$('box').clientWidth)*cur().pv?.[0]/N||0,($('box').scrollHeight-$('box').clientHeight)*cur().pv?.[1]/N||0)};
+// potongan: bagian bawah tidak ambil piksel bagian atas, lubang ditambal
+const S=360;
+function maskOf(p){const m=canvas(),q=m.getContext('2d');if(p.pts.length>2){if(p.aim)q.drawImage(p.aim,0,0);else{path(q,p.pts);q.fill()}q.globalCompositeOperation='destination-out';for(const x of p.cut){path(q,x);q.fill()}}return m}
+function alpha(cv,grow){const x=document.createElement('canvas');x.width=x.height=S;const q=x.getContext('2d');for(const[a,b]of grow?[[0,0],[4,0],[-4,0],[0,4],[0,-4]]:[[0,0]])q.drawImage(cv,a,b,S,S);return q.getImageData(0,0,S,S).data}
+function patch(hole,src){
+ const x=document.createElement('canvas');x.width=x.height=S;const q=x.getContext('2d');q.drawImage(img,0,0,S,S);const im=q.getImageData(0,0,S,S),d=im.data;
+ const st=new Uint8Array(S*S);let list=[];for(let i=0;i<S*S;i++)st[i]=hole[i*4+3]>20?1:(src[i*4+3]>200?0:3);
+ const nb=i=>[i%S?i-1:-1,i%S<S-1?i+1:-1,i-S,i+S<S*S?i+S:-1];
+ for(let i=0;i<S*S;i++)if(st[i]==1&&nb(i).some(j=>j>=0&&st[j]==0)){st[i]=2;list.push(i)}
+ while(list.length){const next=[];
+  for(const i of list){let n=0,c=[0,0,0];for(const j of nb(i))if(j>=0&&st[j]==0){n++;for(let k=0;k<3;k++)c[k]+=d[j*4+k]}for(let k=0;k<3;k++)d[i*4+k]=c[k]/n}
+  for(const i of list)st[i]=0;
+  for(const i of list)for(const j of nb(i))if(j>=0&&st[j]==1){st[j]=2;next.push(j)}
+  list=next}
+ for(let i=0;i<S*S;i++)d[i*4+3]=hole[i*4+3]>20?255:0;q.putImageData(im,0,0);return x}
+function build(){
+ const masks=P.map(maskOf),all=canvas(),a=all.getContext('2d');masks.forEach(m=>a.drawImage(m,0,0));
+ const full=alpha(img),hole=alpha(all,true),outside=full.slice();for(let i=3;i<outside.length;i+=4)if(hole[i]>20)outside[i]=0;
+ bg=canvas();const b=bg.getContext('2d');b.drawImage(img,0,0);b.drawImage(patch(hole,outside),0,0,N,N);
+ P.forEach((p,i)=>{p.layer=null;if(p.pts.length<3)return;
+  const up=canvas(),u=up.getContext('2d');masks.slice(i+1).forEach(m=>u.drawImage(m,0,0));
+  const mine=alpha(masks[i]),top=alpha(up,true),h=mine.slice(),src=mine.slice();
+  for(let j=3;j<h.length;j+=4){h[j]=mine[j]>20&&top[j]>20?255:0;if(top[j]>20)src[j]=0}
+  p.layer=canvas();const l=p.layer.getContext('2d');l.drawImage(img,0,0);l.drawImage(patch(h,src),0,0,N,N);
+  l.globalCompositeOperation='destination-in';l.drawImage(masks[i],0,0)});warps.forEach(warp)}
+$('f').onchange=e=>{const f=e.target.files[0];if(!f)return;const i=new Image();
+ i.onload=()=>{const x=document.createElement('canvas'),q=x.getContext('2d'),k=Math.min(1,1600/Math.max(i.width,i.height));const W=x.width=Math.round(i.width*k),H=x.height=Math.round(i.height*k);q.drawImage(i,0,0,W,H);
+  const d=q.getImageData(0,0,W,H).data,lit=y=>{let n=0;for(let j=0;j<W;j+=4){const o=(y*W+j)*4;if(d[o]+d[o+1]+d[o+2]>40)n++}return n>W/16};
+  let a=0,z=H-1;while(a<z&&!lit(a))a++;while(z>a&&!lit(z))z--;const s=Math.min(W,z-a+1);
+  img=canvas();img.getContext('2d').drawImage(x,(W-s)/2,a+(z-a+1-s)/2,s,s,0,0,N,N);
+  warps.length=0;cq.clearRect(0,0,N,N);P.forEach(p=>{p.aim=null;p.keys=[];p.pts=[];p.cut=[];p.o=null;p.pv=null});build()};
+ i.onerror=()=>$('m').textContent='Gambar gagal dibuka.';i.src=URL.createObjectURL(f)};
+let auto=false,dragPv=false;
+const setPv=(p,fx,fy)=>{const xs=p.pts.map(a=>a[0]),ys=p.pts.map(a=>a[1]),x=Math.min(...xs),y=Math.min(...ys);p.pv=[x+(Math.max(...xs)-x)*fx,y+(Math.max(...ys)-y)*fy]};
+function oval(p){p.aim=null;const[x,y]=p.o,w=+$('ow').value,hh=+$('oh').value,a=$('oa').value*Math.PI/180;p.pts=Array.from({length:40},(_,i)=>{const t=i/40*6.2832,u=Math.cos(t)*w,v=Math.sin(t)*hh;return[x+u*Math.cos(a)-v*Math.sin(a),y+u*Math.sin(a)+v*Math.cos(a)]});p.cut=[];setPv(p,.5,1);build()}
+$('au').onclick=()=>{auto=!auto;erase=false;$('er').textContent='Penghapus: mati';$('au').textContent='Potong cepat (ketuk): '+(auto?'hidup':'mati')};
+for(const k of['ow','oh','oa'])$(k).onchange=()=>{if(img&&cur().o)oval(cur())};
+$('ax').onchange=e=>{if(e.target.value&&cur().pts.length)setPv(cur(),...e.target.value.split(',').map(Number));e.target.value=''};
+$('dir').onchange=e=>{if(e.target.value){const v=e.target.value.split(',').map(Number);cur().v[0]=v[0];cur().v[1]=v[1];if(!v[0]&&!v[1]&&!cur().v[2])cur().v[2]=10;show()}e.target.value=''};
+let painting=false,stroke=null;const coat=canvas(),cq=coat.getContext('2d');
+const dab=(a,b)=>{cq.strokeStyle=$('col').value;cq.lineWidth=28;cq.lineCap='round';cq.beginPath();cq.moveTo(...a);cq.lineTo(...b);cq.stroke()};
+$('pt').onclick=()=>{painting=!painting;$('pt').textContent='Cat latar: '+(painting?'hidup':'mati')};
+$('un').onclick=()=>cq.clearRect(0,0,N,N);
+let liq=false,last=null,playing=true,clock=0,prev=0;const warps=[];
+function warp(w){const p=P[w.i];if(!p.layer)return;const q=p.layer.getContext('2d'),R=w.r,x0=Math.round(w.x-R),y0=Math.round(w.y-R),D=R*2;
+ const a=q.getImageData(x0,y0,D,D),b=q.createImageData(D,D);
+ for(let y=0;y<D;y++)for(let x=0;x<D;x++){const f=Math.max(0,1-((x-R)**2+(y-R)**2)/(R*R))**2,sx=Math.min(D-1,Math.max(0,Math.round(x-w.dx*f))),sy=Math.min(D-1,Math.max(0,Math.round(y-w.dy*f)));
+  for(let k=0;k<4;k++)b.data[(y*D+x)*4+k]=a.data[(sy*D+sx)*4+k]}
+ q.putImageData(b,x0,y0)}
+const stamp=()=>{$('tm').value=clock;$('tl').textContent=clock.toFixed(1)+' dtk';};
+const list=()=>$('ks').textContent='Keyframe: '+((cur().keys||[]).map(k=>k.t.toFixed(1)+'s').join(', ')||'belum ada (gerak otomatis)');
+const pause=v=>{playing=!v;$('pl').textContent=v?'Putar':'Jeda'};
+function pose(p,t){const k=p.keys;let i=k.findIndex(a=>a.t>=t);if(i<0)return k[k.length-1].v;if(i==0)return k[0].v;const a=k[i-1],b=k[i];let u=(t-a.t)/(b.t-a.t);u=u*u*(3-2*u);return a.v.map((v,j)=>v+(b.v[j]-v)*u)}
+$('tm').oninput=()=>{clock=+$('tm').value;pause(true);stamp();if(cur().keys?.length){pose(cur(),clock).forEach((v,j)=>cur().v[j]=Math.round(v));show()}};
+$('pl').onclick=()=>pause(playing);
+$('ka').onclick=()=>{const p=cur(),t=+clock.toFixed(1);p.keys=(p.keys||[]).filter(k=>Math.abs(k.t-t)>.05);p.keys.push({t,v:p.v.slice(0,3)});p.keys.sort((a,b)=>a.t-b.t);pause(true);list()};
+$('kd').onclick=()=>{cur().keys=[];list()};
+$('lq').onclick=()=>{liq=!liq;$('lq').textContent='Liquify: '+(liq?'hidup':'mati')};
+$('lu').onclick=()=>{warps.pop();if(img)build()};
+list();
+const at=e=>{const r=c.getBoundingClientRect();return[(e.clientX-r.left)*N/r.width,(e.clientY-r.top)*N/r.height]};
+c.onpointerdown=e=>{if(window.aiOn||!img||rec||c.style.touchAction==='pan-x pan-y')return;if(liq){c.setPointerCapture(e.pointerId);last=at(e);return}if(painting){c.setPointerCapture(e.pointerId);stroke=at(e);dab(stroke,stroke);return}if(pick){c.setPointerCapture(e.pointerId);dragPv=true;cur().pv=at(e);return}if(auto&&!erase){cur().o=at(e);oval(cur());return}c.setPointerCapture(e.pointerId);drawing=[at(e)]};
+c.onpointermove=e=>{if(last){const q=at(e),dx=q[0]-last[0],dy=q[1]-last[1];if(Math.hypot(dx,dy)>8){const w={i:+$('n').value,x:last[0],y:last[1],dx,dy,r:+$('ls').value};warps.push(w);warp(w);last=q}}if(stroke){const q=at(e);dab(stroke,q);stroke=q}if(dragPv)cur().pv=at(e);if(drawing)drawing.push(at(e))};
+c.onpointerup=c.onpointercancel=()=>{last=null;stroke=null;if(dragPv){dragPv=pick=false;$('m').textContent='Titik sumbu dipasang.';return}if(!drawing)return;if(drawing.length>5){const p=cur();if(erase){p.cut.push(drawing);build();drawing=null;return}p.pts=drawing;p.aim=null;p.cut=[];p.o=null;const xs=drawing.map(a=>a[0]),ys=drawing.map(a=>a[1]);p.pv=[(Math.min(...xs)+Math.max(...xs))/2,Math.max(...ys)];build()}drawing=null};
+$('pv').onclick=()=>{pick=true;$('m').textContent='Seret titik sumbu di gambar.'};
+$('del').onclick=()=>{cur().aim=null;cur().pts=[];cur().cut=[];cur().o=null;if(img)build()};
+function draw(t){
+ if(playing&&!rec){clock=(clock+Math.min(.1,(t-prev)/1000))%4;stamp()}prev=t;
+ if(img){
+  if(drawing){g.drawImage(img,0,0);path(g,drawing);g.strokeStyle='red';g.lineWidth=4;g.stroke()}
+  else{g.drawImage(bg,0,0);g.drawImage(coat,0,0);const w=clock*$('s').value/60*6.2832;
+   for(const p of P){if(!p.layer)continue;let[x,y,r,late,bend=0,wind=0]=p.v,s=Math.sin(w-late/100*6.2832);if(p.keys?.length){[x,y,r]=!playing&&p===cur()?p.v:pose(p,clock);s=1}
+    g.save();g.translate(p.pv[0]+x*s,p.pv[1]+y*s);g.rotate(r*s*.01745);g.translate(-p.pv[0],-p.pv[1]);if(!bend&&!wind)g.drawImage(p.layer,0,0);else for(let j=0;j<N;j+=4){const d=(j-p.pv[1])/300;g.drawImage(p.layer,0,j,N,4,bend*s*d*d+wind*Math.sin(w*2+j/35)*Math.min(1,Math.abs(d)),j,N,4.5)}g.restore()}
+   const p=cur();if(!rec&&p.layer){g.fillStyle='red';g.beginPath();g.arc(...p.pv,7,0,7);g.fill()}}}
+ }
+(function loop(t){draw(t);requestAnimationFrame(loop)})(0);
+$('r').onclick=()=>{
+ if(!img){$('m').textContent='Pilih gambar dulu.';return}
+ if(!window.MediaRecorder){$('m').textContent='HP ini tidak bisa rekam. Pakai Chrome.';return}
+ const type=['video/mp4','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));ext=type.split('/')[1];
+ rec=new MediaRecorder(c.captureStream(30),{mimeType:type,videoBitsPerSecond:6e6}),parts=[];
+ rec.ondataavailable=e=>parts.push(e.data);
+ rec.onstop=()=>{rec=null;blob=new Blob(parts,{type});$('r').disabled=false;$('d').hidden=false;$('m').textContent='Video jadi.'};
+ clock=0;pause(false);rec.start();$('r').disabled=true;$('d').hidden=true;$('m').textContent='Rekam 4 detik...';setTimeout(()=>rec.stop(),4000)};
+const el=(tag,id,cls)=>{const e=document.createElement(tag);if(id)e.id=id;if(cls)e.className=cls;return e};
+const main=document.querySelector('main'),top_=el('div','top'),tabs=el('div','tabs');
+const wrap=i=>$(i).closest('label')||$(i);
+const groups={Potong:['au','ow','oh','oa','er','zm','pan','del','pt','col','un'],Gerak:['ax','pv','dir','set','s'],Waktu:['tm','pl','ka','kd','ks'],Liquify:['lq','ls','lu']};
+const panes=Object.entries(groups).map(([name,ids])=>{const b=el('button'),d=el('div',null,'pane');b.textContent=name;d.append(...ids.map(wrap));tabs.append(b);
+ b.onclick=()=>{panes.forEach(([x,y])=>{y.hidden=y!==d;x.setAttribute('aria-pressed',x===b)})};return[b,d]});
+[...main.children].forEach(e=>{if(e.tagName==='DIV'&&e.textContent.startsWith('2.'))e.remove()});
+top_.append($('n'),$('box'),tabs);
+main.append(wrap('f'),top_,...panes.map(a=>a[1]),$('r'),$('d'),$('m'));panes[0][0].click();
+window.claude?.use('downloads').then(x=>dl=x);
+$('d').onclick=async()=>{const filename='headbop.'+ext;
+ try{if(dl)await dl.save({filename,data:blob});else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;a.click()}}
+ catch(e){$('m').textContent='Video belum tersimpan.'}};
+</script><script>if(window.App){$('r').onclick=async()=>{
+ if(!img){$('m').textContent='Pilih gambar dulu.';return}
+ rec=true;$('r').disabled=true;$('d').hidden=true;pause(false);
+ try{if(!App.begin())throw 0;
+  for(let f=0;f<120;f++){clock=f/30;draw(prev);if(!App.frame(c.toDataURL('image/jpeg',.92)))throw 0;
+   if(f%10==0){$('m').textContent='Membuat video '+Math.round(f/1.2)+'%';await new Promise(r=>setTimeout(r,0))}}
+  if(!App.done())throw 0;$('m').textContent='Video jadi.';$('d').hidden=false}
+ catch(e){$('m').textContent='Gagal membuat video.'}
+ rec=null;$('r').disabled=false};
+$('d').onclick=()=>App.save();
+}</script>
+<script type="module">
+const say=t=>$('m').textContent=t, ID='Xenova/slimsam-77-uniform';
+let sam,proc,T,on=false;
+async function load(){if(sam)return;say('Mengunduh AI, sekali saja...');
+ T=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.1');
+ proc=await T.AutoProcessor.from_pretrained(ID);sam=await T.SamModel.from_pretrained(ID,{dtype:'q8'})}
+async function cut(i,x,y){await load();say('AI memotong...');
+ const image=await T.RawImage.read(img.toDataURL()),inp=await proc(image,{input_points:[[[x,y]]]}),out=await sam(inp);
+ const masks=await proc.post_process_masks(out.pred_masks,inp.original_sizes,inp.reshaped_input_sizes);
+ const s=out.iou_scores.data,best=s.indexOf(Math.max(...s)),d=masks[0].data,m=canvas(),q=m.getContext('2d'),px=q.createImageData(N,N);
+ let x0=N,y0=N,x1=0,y1=0;
+ for(let j=0;j<N*N;j++)if(d[best*N*N+j]){px.data[j*4+3]=255;const u=j%N,v=j/N|0;x0=Math.min(x0,u);x1=Math.max(x1,u);y0=Math.min(y0,v);y1=Math.max(y1,v)}
+ if(x1<=x0)return;q.putImageData(px,0,0);const p=P[i];p.aim=m;p.cut=[];p.o=null;p.pts=[[x0,y0],[x1,y0],[x1,y1],[x0,y1]];p.pv=[(x0+x1)/2,y1];build()}
+const button=t=>{const b=document.createElement('button');b.textContent=t;$('au').before(b);return b};
+const tap=button('AI ketuk bagian: mati'),auto=button('AI deteksi badan otomatis');
+tap.onclick=()=>{on=!on;window.aiOn=on;tap.textContent='AI ketuk bagian: '+(on?'hidup':'mati')};
+c.addEventListener('pointerdown',async e=>{if(!on||!img||rec)return;e.stopImmediatePropagation();
+ const r=c.getBoundingClientRect();try{await cut(+$('n').value,(e.clientX-r.left)*N/r.width,(e.clientY-r.top)*N/r.height);say('Selesai.')}catch(err){say('AI gagal: '+err.message)}},true);
+auto.onclick=async()=>{if(!img)return say('Pilih gambar dulu.');auto.disabled=true;
+ try{say('Mencari badan...');const V='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+  const M=await import(V+'/vision_bundle.mjs'),files=await M.FilesetResolver.forVisionTasks(V+'/wasm');
+  const pose=await M.PoseLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task'},runningMode:'IMAGE'});
+  const l=pose.detect(img).landmarks[0];if(!l)return say('Badan tidak terdeteksi. Pakai AI ketuk bagian.');
+  const mid=(...k)=>[0,1].map(a=>k.reduce((s,i)=>s+(a?l[i].y:l[i].x),0)/k.length*N);
+  const pts=[mid(11,12,23,24),mid(0),mid(15),mid(16),mid(27),mid(28)];
+  for(let i=0;i<pts.length;i++){const[x,y]=pts[i];if(x>0&&x<N&&y>0&&y<N)await cut(i,x,y)}say('Selesai. Cek tiap bagian.')}
+ catch(err){say('AI gagal: '+err.message)}finally{auto.disabled=false}};
+</script></body></html>
