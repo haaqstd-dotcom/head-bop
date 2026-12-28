@@ -124,7 +124,8 @@ const panes=Object.entries(groups).map(([name,ids])=>{const b=el('button'),d=el(
  b.onclick=()=>{panes.forEach(([x,y])=>{y.hidden=y!==d;x.setAttribute('aria-pressed',x===b)})};return[b,d]});
 [...main.children].forEach(e=>{if(e.tagName==='DIV'&&e.textContent.startsWith('2.'))e.remove()});
 top_.append($('n'),$('box'),tabs);
-main.append(wrap('f'),top_,...panes.map(a=>a[1]),$('r'),$('d'),$('m'));panes[0][0].click();
+top_.append($('m'));
+main.append(wrap('f'),top_,...panes.map(a=>a[1]),$('r'),$('d'));panes[0][0].click();
 window.claude?.use('downloads').then(x=>dl=x);
 $('d').onclick=async()=>{const filename='headbop.'+ext;
  try{if(dl)await dl.save({filename,data:blob});else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;a.click()}}
@@ -145,13 +146,14 @@ const say=t=>$('m').textContent=t, ID='Xenova/slimsam-77-uniform';
 let on=false,worker;
 const code=`import{SamModel,AutoProcessor,RawImage,env}from'${new URL('lib/transformers.min.js',location.href)}';env.backends.onnx.wasm.wasmPaths='${new URL('lib/',location.href)}';
 let sam,proc;onmessage=async({data:{url,x,y}})=>{try{const ID='Xenova/slimsam-77-uniform';
- if(!sam){proc=await AutoProcessor.from_pretrained(ID);sam=await SamModel.from_pretrained(ID,{dtype:'q8'})}
+ if(!sam){proc=await AutoProcessor.from_pretrained(ID);sam=await SamModel.from_pretrained(ID,{dtype:'q8',progress_callback:q=>q.status==='progress'&&postMessage({pct:Math.round(q.progress),file:q.file.split('/').pop()})})}
+ postMessage({stage:'Model siap, memotong'});
  const inp=await proc(await RawImage.read(url),{input_points:[[[x,y]]]}),out=await sam(inp);
  const m=await proc.post_process_masks(out.pred_masks,inp.original_sizes,inp.reshaped_input_sizes),s=out.iou_scores.data,b=s.indexOf(Math.max(...s)),n=720*720;
  postMessage({d:new Uint8Array(m[0].data.slice(b*n,b*n+n))})}catch(e){postMessage({err:e.message})}}`;
 const ask=msg=>new Promise((ok,no)=>{worker||=new Worker(URL.createObjectURL(new Blob([code],{type:'text/javascript'})),{type:'module'});
- worker.onmessage=e=>e.data.err?no(Error(e.data.err)):ok(e.data.d);worker.onerror=e=>{worker.terminate();worker=null;const x=Error(e.message||'pekerja AI tidak bisa mulai');x.dead=true;no(x)};worker.postMessage(msg)});
-let busy=false,T,sm,pr;
+ worker.onmessage=e=>e.data.pct!==undefined?(stage='Unduh '+e.data.file+' '+e.data.pct+'%'):e.data.stage?(stage=e.data.stage):e.data.err?no(Error(e.data.err)):ok(e.data.d);worker.onerror=e=>{worker.terminate();worker=null;const x=Error(e.message||'pekerja AI tidak bisa mulai');x.dead=true;no(x)};worker.postMessage(msg)});
+let busy=false,T,sm,pr,stage='';
 // cadangan kalau pekerja belakang layar gagal: jalankan AI di halaman
 async function direct({url,x,y}){const ID='Xenova/slimsam-77-uniform';
  T||=await import(new URL('lib/transformers.min.js',location.href).href);T.env.backends.onnx.wasm.wasmPaths=new URL('lib/',location.href).href;
@@ -159,9 +161,9 @@ async function direct({url,x,y}){const ID='Xenova/slimsam-77-uniform';
  const inp=await pr(await T.RawImage.read(url),{input_points:[[[x,y]]]}),out=await sm(inp);
  const m=await pr.post_process_masks(out.pred_masks,inp.original_sizes,inp.reshaped_input_sizes),s=out.iou_scores.data,b=s.indexOf(Math.max(...s)),n=N*N;
  return new Uint8Array(m[0].data.slice(b*n,b*n+n))}
-async function cut(i,x,y){if(busy)throw Error('AI masih bekerja');busy=true;say('AI memotong... (pertama kali unduh model)');
+async function cut(i,x,y){if(busy)throw Error('AI masih bekerja, tunggu');busy=true;stage='Menyiapkan AI';const t0=Date.now(),tick=setInterval(()=>say(stage+'... '+Math.round((Date.now()-t0)/1000)+' dtk. Jangan ketuk lagi.'),1000);say('AI memotong... (pertama kali unduh model)');
  let d;const msg={url:img.toDataURL(),x,y};
- try{d=await ask(msg)}catch(e){say('Coba cara cadangan... layar bisa diam sebentar');await new Promise(r=>setTimeout(r,100));d=await direct(msg)}finally{busy=false}
+ try{d=await ask(msg)}catch(e){say('Coba cara cadangan... layar bisa diam sebentar');await new Promise(r=>setTimeout(r,100));d=await direct(msg)}finally{busy=false;clearInterval(tick)}
  const m=canvas(),q=m.getContext('2d'),px=q.createImageData(N,N);
  let x0=N,y0=N,x1=0,y1=0;
  for(let j=0;j<N*N;j++)if(d[j]){px.data[j*4+3]=255;const u=j%N,v=j/N|0;x0=Math.min(x0,u);x1=Math.max(x1,u);y0=Math.min(y0,v);y1=Math.max(y1,v)}
