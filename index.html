@@ -84,7 +84,8 @@ function warp(w){const p=P[w.i];if(!p.layer)return;const q=p.layer.getContext('2
 const stamp=()=>{$('tm').value=clock;$('tl').textContent=clock.toFixed(1)+' dtk';};
 const list=()=>$('ks').textContent='Keyframe: '+((cur().keys||[]).map(k=>k.t.toFixed(1)+'s').join(', ')||'belum ada (gerak otomatis)');
 const pause=v=>{playing=!v;$('pl').textContent=v?'Putar':'Jeda'};
-function pose(p,t){const k=p.keys;let i=k.findIndex(a=>a.t>=t);if(i<0)return k[k.length-1].v;if(i==0)return k[0].v;const a=k[i-1],b=k[i];let u=(t-a.t)/(b.t-a.t);u=u*u*(3-2*u);return a.v.map((v,j)=>v+(b.v[j]-v)*u)}
+const ease=(u,e)=>e==1?u:e==2?u*u*u:e==3?1-(1-u)**3:u*u*(3-2*u);
+function pose(p,t){const k=p.keys;let i=k.findIndex(a=>a.t>=t);if(i<0)return k[k.length-1].v;if(i==0)return k[0].v;const a=k[i-1],b=k[i];let u=(t-a.t)/(b.t-a.t);u=ease(u,p.ease);return a.v.map((v,j)=>v+(b.v[j]-v)*u)}
 $('tm').oninput=()=>{clock=+$('tm').value;pause(true);stamp();if(cur().keys?.length){pose(cur(),clock).forEach((v,j)=>cur().v[j]=Math.round(v));show()}};
 $('pl').onclick=()=>pause(playing);
 $('ka').onclick=()=>{const p=cur(),t=+clock.toFixed(1);p.keys=(p.keys||[]).filter(k=>Math.abs(k.t-t)>.05);p.keys.push({t,v:p.v.slice(0,3)});p.keys.sort((a,b)=>a.t-b.t);pause(true);list()};
@@ -190,13 +191,13 @@ let db,saved='',ready=false,pid=0;
 const tx=m=>db.transaction('s',m).objectStore('s');
 const pic=u=>new Promise(r=>{const i=new Image();i.onload=()=>{const x=canvas();x.getContext('2d').drawImage(i,0,0);r(x)};i.src=u});
 function keep(){if(!db||!ready||!img||rec)return;try{
- const s=JSON.stringify({img:img.toDataURL(),coat:coat.toDataURL(),warps,bpm:$('s').value,P:P.map(p=>({z:p.z,par:p.par,vec:p.vec,v:p.v,pts:p.pts,cut:p.cut,pv:p.pv,o:p.o,keys:p.keys,aim:p.aim&&p.aim.toDataURL()}))});
+ const s=JSON.stringify({img:img.toDataURL(),coat:coat.toDataURL(),warps,bpm:$('s').value,P:P.map(p=>({ease:p.ease,z:p.z,par:p.par,vec:p.vec,v:p.v,pts:p.pts,cut:p.cut,pv:p.pv,o:p.o,keys:p.keys,aim:p.aim&&p.aim.toDataURL()}))});
  if(s!==saved){saved=s;pid||=Date.now();const t=document.createElement('canvas');t.width=t.height=120;t.getContext('2d').drawImage(c,0,0,120,120);
  tx('readwrite').put(s,1);tx('readwrite').put({s,t:t.toDataURL('image/jpeg',.7),at:Date.now()},'h'+pid);tx('readwrite').put(pid,'pid')}}catch(e){}}
 const o=indexedDB.open('headbop',1);o.onupgradeneeded=()=>o.result.createObjectStore('s');
 const req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
 async function open_(text){const s=JSON.parse(text);
- for(let i=0;i<P.length;i++){Object.assign(P[i],{keys:[],o:null,vec:null,z:i,par:-1},s.P[i]);P[i].aim=s.P[i].aim?await pic(s.P[i].aim):null}
+ for(let i=0;i<P.length;i++){Object.assign(P[i],{keys:[],o:null,vec:null,ease:0,z:i,par:-1},s.P[i]);P[i].aim=s.P[i].aim?await pic(s.P[i].aim):null}
  const im=await pic(s.img),ct=await pic(s.coat);img=im;cq.clearRect(0,0,N,N);cq.drawImage(ct,0,0);warps.length=0;warps.push(...s.warps);$('s').value=s.bpm;build();show();list()}
 o.onsuccess=async()=>{db=o.result;try{const s=await req(tx('readonly').get(1));pid=await req(tx('readonly').get('pid'))||0;if(s&&!img)await open_(s)}catch(e){}ready=true};
 $('f').addEventListener('change',()=>{keep();pid=0;saved=''});
@@ -272,4 +273,53 @@ u.onclick=()=>{if(!past.length||!img)return;next.push(now);load(past.pop())};
 r.onclick=()=>{if(!next.length||!img)return;past.push(now);load(next.pop())};
 let seen=null;setInterval(()=>{if(img!==seen){seen=img;past=[];next=[];now=img?snap():'';sync()}},500);
 }
+</script><script>
+{const mk=t=>{const b=document.createElement('button');b.textContent=t;return b},say=t=>$('m').textContent=t;
+const field=(t,x)=>{const l=document.createElement('label');l.append(t,x);return l};
+const choose=list=>{const s=document.createElement('select');s.className='b';list.forEach((n,i)=>s.add(new Option(n,i)));return s};
+// kuas potong
+let brush=false,at_=null;const bb=mk('Kuas potong: mati'),bs=document.createElement('input');bs.type='range';bs.min=8;bs.max=80;bs.value=30;
+$('au').before(bb,field('Ukuran kuas',bs));
+bb.onclick=()=>{if(!brush){if(!img)return say('Pilih gambar dulu.');for(const b of document.querySelectorAll('.pane button'))if(/(ketuk|Penghapus|Pen vektor).*(hidup|SELESAI)/.test(b.textContent))b.click()}
+ brush=!brush;window.aiOn=brush;bb.textContent='Kuas potong: '+(brush?'hidup':'mati')};
+const pt=e=>{const r=c.getBoundingClientRect();return[(e.clientX-r.left)*N/r.width,(e.clientY-r.top)*N/r.height]};
+const dab=(a,b)=>{const q=cur().aim.getContext('2d');q.strokeStyle='#000';q.lineCap='round';q.lineWidth=+bs.value;q.beginPath();q.moveTo(...a);q.lineTo(...b);q.stroke()};
+c.addEventListener('pointerdown',e=>{if(!brush||!img||c.style.touchAction==='pan-x pan-y')return;c.setPointerCapture(e.pointerId);const p=cur();
+ const m=canvas();m.getContext('2d').drawImage(maskOf(p),0,0);p.aim=m;p.cut=[];p.o=null;at_=pt(e);dab(at_,at_)},true);
+c.addEventListener('pointermove',e=>{if(at_){const q=pt(e);dab(at_,q);at_=q}});
+const end=()=>{if(!at_)return;at_=null;const p=cur(),d=p.aim.getContext('2d').getImageData(0,0,N,N).data;let x0=N,y0=N,x1=0,y1=0;
+ for(let j=0;j<N*N;j++)if(d[j*4+3]>20){const x=j%N,y=j/N|0;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
+ p.pts=[[x0,y0],[x1,y0],[x1,y1],[x0,y1]];p.pv||=[(x0+x1)/2,y1];build()};
+c.addEventListener('pointerup',end);c.addEventListener('pointercancel',end);
+const base=draw;draw=t=>{base(t);if(brush&&img&&!rec){g.drawImage(img,0,0);const m=canvas(),q=m.getContext('2d');q.drawImage(maskOf(cur()),0,0);q.globalCompositeOperation='source-in';q.fillStyle='rgba(255,45,85,.5)';q.fillRect(0,0,N,N);g.drawImage(m,0,0)}tracks()};
+// timeline banyak jalur, salin tempel, grafik kecepatan
+const box=document.createElement('canvas');box.width=360;box.height=names.length*26;box.style.cssText='width:100%;touch-action:none;border-radius:8px';
+const copy=mk('Salin keyframe'),paste=mk('Tempel keyframe di waktu ini'),es=choose(['Halus','Rata','Makin cepat','Makin lambat']),gr=document.createElement('canvas');gr.width=200;gr.height=100;gr.style.cssText='width:200px;margin:auto';
+$('ks').after(box,copy,paste,field('Kecepatan antar keyframe',es),gr);
+function tracks(){if(!box.offsetParent)return;const q=box.getContext('2d');q.clearRect(0,0,360,box.height);q.font='13px sans-serif';
+ names.forEach((n,i)=>{const y=i*26;q.fillStyle=P[i]===cur()?'#0877c955':'#8883';q.fillRect(0,y+1,360,24);q.fillStyle='#888';q.fillText(n,4,y+18);
+  q.fillStyle='#22c3f5';for(const k of P[i].keys||[])q.fillRect(96+k.t/4*254,y+6,6,14)});q.fillStyle='#ff2d55';q.fillRect(99+clock/4*254,0,2,box.height);
+ if(es.value!=(cur().ease||0))es.value=cur().ease||0;const z=gr.getContext('2d');z.clearRect(0,0,200,100);z.strokeStyle='#22c3f5';z.lineWidth=3;z.beginPath();for(let i=0;i<=40;i++)z.lineTo(i*5,96-ease(i/40,cur().ease)*92);z.stroke()}
+box.onpointerdown=e=>{const r=box.getBoundingClientRect();$('n').value=Math.floor((e.clientY-r.top)/r.height*names.length);$('n').dispatchEvent(new Event('change'));
+ const x=(e.clientX-r.left)*360/r.width;if(x>=96){$('tm').value=Math.min(4,(x-99)/254*4);$('tm').dispatchEvent(new Event('input'))}};
+let clip=null;copy.onclick=()=>{const k=(cur().keys||[]).find(k=>Math.abs(k.t-clock)<.15);clip=k?[...k.v]:cur().v.slice(0,3);say('Pose disalin.')};
+paste.onclick=()=>{if(!clip)return say('Salin dulu.');clip.forEach((v,i)=>cur().v[i]=v);$('ka').click();show()};
+es.onchange=()=>cur().ease=+es.value;
+// rasio dan audio (hanya APK baru)
+const ratio=choose(['1:1 kotak','9:16 tegak','16:9 lebar']),au=document.createElement('input');au.type='file';au.accept='audio/*';
+$('r').before(field('Rasio video',ratio),field('Audio (opsional, 4 detik pertama)',au));
+if(window.App&&App.v2)$('r').onclick=async()=>{if(!img)return say('Pilih gambar dulu.');
+ const[W,H]=[[720,720],[720,1280],[1280,720]][ratio.value],o=document.createElement('canvas');o.width=W;o.height=H;const q=o.getContext('2d');
+ const tiny=document.createElement('canvas');tiny.width=tiny.height=24;
+ rec=true;$('r').disabled=true;$('d').hidden=true;pause(false);
+ try{if(!App.begin(W,H))throw Error('encoder');
+  if(au.files[0]){say('Menyiapkan audio...');const ac=new AudioContext(),a=await ac.decodeAudioData(await au.files[0].arrayBuffer()),off=new OfflineAudioContext(1,44100*4,44100),s=off.createBufferSource();
+   s.buffer=a;s.connect(off.destination);s.start();const f=(await off.startRendering()).getChannelData(0),pcm=new Uint8Array(Int16Array.from(f,v=>Math.max(-1,Math.min(1,v))*32767).buffer);
+   let bin='';for(let i=0;i<pcm.length;i+=32768)bin+=String.fromCharCode(...pcm.subarray(i,i+32768));ac.close();if(!App.audio(btoa(bin)))throw Error('audio')}
+  for(let f=0;f<120;f++){clock=f/30;draw(0);tiny.getContext('2d').drawImage(c,0,0,24,24);const big=Math.max(W,H),small=Math.min(W,H);
+   q.drawImage(tiny,(W-big)/2,(H-big)/2,big,big);q.drawImage(c,(W-small)/2,(H-small)/2,small,small);
+   if(!App.frame(o.toDataURL('image/jpeg',.92)))throw Error('frame');if(f%10==0){say('Membuat video '+Math.round(f/1.2)+'%');await new Promise(r=>setTimeout(r,0))}}
+  if(!App.done())throw Error('simpan');say('Video jadi.');$('d').hidden=false}catch(e){say('Gagal membuat video: '+e.message)}
+ rec=null;$('r').disabled=false};
+else au.onchange=ratio.onchange=()=>say('Rasio dan audio butuh APK baru.')}
 </script></body></html>
