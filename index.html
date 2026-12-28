@@ -6,7 +6,7 @@
 main{max-width:480px;margin:auto;padding:12px;display:grid;gap:12px}canvas{width:100%;border-radius:12px;background:#000;touch-action:manipulation}
 button,.b{font:inherit;padding:12px;border:2px solid var(--a);border-radius:10px;background:none;color:var(--fg);text-align:center}label{display:grid;gap:4px}input[type=range]{accent-color:var(--a)}#top{position:sticky;top:env(safe-area-inset-top,0);z-index:5;background:var(--bg);display:grid;gap:6px;padding:6px 0}
 #top #box{width:min(100%,42vh);aspect-ratio:1;max-height:none!important;margin:auto}#top #box canvas{display:block}
-#tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}#tabs button{padding:8px 2px}#tabs button[aria-pressed=true]{background:var(--a);color:#000}.pane{display:grid;gap:10px}.pane[hidden]{display:none}</style></head><body><main>
+#tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}#tabs button{padding:8px 2px}#tabs button[aria-pressed=true]{background:var(--a);color:#000}.pane{display:grid;gap:10px}.pane[hidden]{display:none}*{box-sizing:border-box}main,.pane,#top{grid-template-columns:minmax(0,1fr)}#tabs button{font-size:14px;min-width:0;padding:8px 0}#m{overflow-wrap:anywhere}</style></head><body><main>
 <label class="b">1. Pilih gambar<input id="f" type="file" accept="image/*"></label>
 <div>2. Pilih bagian, lalu lingkari dengan jari.</div><select id="n" class="b"></select>
 <canvas id="c" width="720" height="720" style="touch-action:none"></canvas>
@@ -143,7 +143,7 @@ $('d').onclick=()=>App.save();
 <script type="module">
 const say=t=>$('m').textContent=t, ID='Xenova/slimsam-77-uniform';
 let on=false,worker;
-const code=`import{SamModel,AutoProcessor,RawImage}from'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.1';
+const code=`import{SamModel,AutoProcessor,RawImage,env}from'${new URL('lib/transformers.min.js',location.href)}';env.backends.onnx.wasm.wasmPaths='${new URL('lib/',location.href)}';
 let sam,proc;onmessage=async({data:{url,x,y}})=>{try{const ID='Xenova/slimsam-77-uniform';
  if(!sam){proc=await AutoProcessor.from_pretrained(ID);sam=await SamModel.from_pretrained(ID,{dtype:'q8'})}
  const inp=await proc(await RawImage.read(url),{input_points:[[[x,y]]]}),out=await sam(inp);
@@ -154,7 +154,7 @@ const ask=msg=>new Promise((ok,no)=>{worker||=new Worker(URL.createObjectURL(new
 let busy=false,T,sm,pr;
 // cadangan kalau pekerja belakang layar gagal: jalankan AI di halaman
 async function direct({url,x,y}){const ID='Xenova/slimsam-77-uniform';
- T||=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.1');
+ T||=await import(new URL('lib/transformers.min.js',location.href).href);T.env.backends.onnx.wasm.wasmPaths=new URL('lib/',location.href).href;
  pr||=await T.AutoProcessor.from_pretrained(ID);sm||=await T.SamModel.from_pretrained(ID,{dtype:'q8'});
  const inp=await pr(await T.RawImage.read(url),{input_points:[[[x,y]]]}),out=await sm(inp);
  const m=await pr.post_process_masks(out.pred_masks,inp.original_sizes,inp.reshaped_input_sizes),s=out.iou_scores.data,b=s.indexOf(Math.max(...s)),n=N*N;
