@@ -188,13 +188,13 @@ let db,saved='',ready=false,pid=0;
 const tx=m=>db.transaction('s',m).objectStore('s');
 const pic=u=>new Promise(r=>{const i=new Image();i.onload=()=>{const x=canvas();x.getContext('2d').drawImage(i,0,0);r(x)};i.src=u});
 function keep(){if(!db||!ready||!img||rec)return;try{
- const s=JSON.stringify({img:img.toDataURL(),coat:coat.toDataURL(),warps,bpm:$('s').value,P:P.map(p=>({v:p.v,pts:p.pts,cut:p.cut,pv:p.pv,o:p.o,keys:p.keys,aim:p.aim&&p.aim.toDataURL()}))});
+ const s=JSON.stringify({img:img.toDataURL(),coat:coat.toDataURL(),warps,bpm:$('s').value,P:P.map(p=>({vec:p.vec,v:p.v,pts:p.pts,cut:p.cut,pv:p.pv,o:p.o,keys:p.keys,aim:p.aim&&p.aim.toDataURL()}))});
  if(s!==saved){saved=s;pid||=Date.now();const t=document.createElement('canvas');t.width=t.height=120;t.getContext('2d').drawImage(c,0,0,120,120);
  tx('readwrite').put(s,1);tx('readwrite').put({s,t:t.toDataURL('image/jpeg',.7),at:Date.now()},'h'+pid);tx('readwrite').put(pid,'pid')}}catch(e){}}
 const o=indexedDB.open('headbop',1);o.onupgradeneeded=()=>o.result.createObjectStore('s');
 const req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
 async function open_(text){const s=JSON.parse(text);
- for(let i=0;i<P.length;i++){Object.assign(P[i],{keys:[],o:null},s.P[i]);P[i].aim=s.P[i].aim?await pic(s.P[i].aim):null}
+ for(let i=0;i<P.length;i++){Object.assign(P[i],{keys:[],o:null,vec:null},s.P[i]);P[i].aim=s.P[i].aim?await pic(s.P[i].aim):null}
  const im=await pic(s.img),ct=await pic(s.coat);img=im;cq.clearRect(0,0,N,N);cq.drawImage(ct,0,0);warps.length=0;warps.push(...s.warps);$('s').value=s.bpm;build();show();list()}
 o.onsuccess=async()=>{db=o.result;try{const s=await req(tx('readonly').get(1));pid=await req(tx('readonly').get('pid'))||0;if(s&&!img)await open_(s)}catch(e){}ready=true};
 $('f').addEventListener('change',()=>{keep();pid=0;saved=''});
@@ -212,4 +212,40 @@ async function history_(){hp.textContent='';
   row.append(t,a,d);hp.append(row)}}
 hb.onclick=()=>{keep();document.querySelectorAll('.pane').forEach(p=>p.hidden=p!==hp);tabs.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b===hb));history_()};
 document.addEventListener('visibilitychange',keep);setInterval(keep,4000);
+</script><script>
+// pen vektor: ketuk = sudut, ketuk lalu seret = lengkung
+{let pen=false,grab=null,hist=[];
+const mk=t=>{const b=document.createElement('button');b.textContent=t;return b};
+const bp=mk('Pen vektor: mati'),bu=mk('Urungkan titik'),bc=mk('Hapus semua titik');
+$('au').before(bp,bu,bc);bu.hidden=bc.hidden=true;
+const V=()=>cur().vec||=[];
+const curve=(q,v)=>{q.beginPath();v.forEach((a,i)=>{if(!i)q.moveTo(a.x,a.y);else{const z=v[i-1];q.bezierCurveTo(z.x+z.hx,z.y+z.hy,a.x-a.hx,a.y-a.hy,a.x,a.y)}})};
+function apply(){const p=cur(),v=V();p.aim=null;p.o=null;p.cut=[];p.pts=[];
+ if(v.length>2)v.forEach((a,i)=>{const b=v[(i+1)%v.length];for(let k=0;k<24;k++){const t=k/24,u=1-t,f=(s,h1,h2,e)=>u*u*u*s+3*u*u*t*h1+3*u*t*t*h2+t*t*t*e;
+  p.pts.push([f(a.x,a.x+a.hx,b.x-b.hx,b.x),f(a.y,a.y+a.hy,b.y-b.hy,b.y)])}});
+ if(p.pts.length){const xs=p.pts.map(a=>a[0]),ys=p.pts.map(a=>a[1]);p.pv=[(Math.min(...xs)+Math.max(...xs))/2,Math.max(...ys)]}build()}
+const off=()=>{pen=false;window.aiOn=false;bp.textContent='Pen vektor: mati';bu.hidden=bc.hidden=true};
+bp.onclick=()=>{if(pen)return off();if(!img){$('m').textContent='Pilih gambar dulu.';return}
+ for(const b of document.querySelectorAll('.pane button'))if(/(ketuk|Penghapus).*hidup/.test(b.textContent))b.click();
+ pen=true;window.aiOn=true;bp.textContent='Pen vektor: SELESAI';bu.hidden=bc.hidden=false;
+ $('m').textContent='Ketuk = sudut. Ketuk lalu seret = lengkung. Seret titik untuk geser.'};
+bu.onclick=()=>{V().pop();apply()};bc.onclick=()=>{cur().vec=[];apply()};
+$('del').addEventListener('click',()=>cur().vec=[]);
+const pos=e=>{const r=c.getBoundingClientRect();return{x:(e.clientX-r.left)*N/r.width,y:(e.clientY-r.top)*N/r.height,near:22*N/r.width}};
+c.addEventListener('pointerdown',e=>{if(!pen||c.style.touchAction==='pan-x pan-y')return;const q=pos(e),d=(x,y)=>Math.hypot(q.x-x,q.y-y)<q.near,v=V();
+ c.setPointerCapture(e.pointerId);
+ let a=v.find(a=>d(a.x,a.y));if(a){grab={a,move:true};return}
+ a=v.find(a=>(a.hx||a.hy)&&(d(a.x+a.hx,a.y+a.hy)||d(a.x-a.hx,a.y-a.hy)));
+ if(a){grab={a,sign:d(a.x+a.hx,a.y+a.hy)?1:-1};return}
+ a={x:q.x,y:q.y,hx:0,hy:0};v.push(a);grab={a,sign:1,min:q.near/2}},true);
+c.addEventListener('pointermove',e=>{if(!grab)return;const q=pos(e),a=grab.a;if(grab.move){a.x=q.x;a.y=q.y}
+ else{const x=(q.x-a.x)*grab.sign,y=(q.y-a.y)*grab.sign;if(!grab.min||Math.hypot(x,y)>grab.min){a.hx=x;a.hy=y;grab.min=0}}});
+const end=()=>{if(grab){grab=null;apply()}};c.addEventListener('pointerup',end);c.addEventListener('pointercancel',end);
+$('n').addEventListener('change',()=>grab=null);
+const base=draw;draw=t=>{base(t);if(!pen||!img||rec)return;g.drawImage(img,0,0);const v=V(),k=N/c.getBoundingClientRect().width;
+ g.lineWidth=2*k;g.strokeStyle='#ff2d55';curve(g,v.length>2?[...v,v[0]]:v);g.stroke();
+ for(const a of v){if(a.hx||a.hy){g.strokeStyle='#fff';g.beginPath();g.moveTo(a.x-a.hx,a.y-a.hy);g.lineTo(a.x+a.hx,a.y+a.hy);g.stroke();
+   for(const s of[1,-1]){g.fillStyle='#fff';g.beginPath();g.arc(a.x+s*a.hx,a.y+s*a.hy,4*k,0,7);g.fill()}}
+  g.fillStyle='#ff2d55';g.beginPath();g.arc(a.x,a.y,5*k,0,7);g.fill()}};
+}
 </script></body></html>
